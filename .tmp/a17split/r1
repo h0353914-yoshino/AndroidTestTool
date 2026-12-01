@@ -1,0 +1,27 @@
+# a17 代辦事項
+
+## 略過了什麼
+
+- **`vendor/lineage/config/device_framework_matrix.xml`**：從 `DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE` 移除（A17 的 vendor/lineage 中不存在）。LineageOS 的 HAL 宣告不再被檢查。
+- **`disable_configstore`**：從 `yoshino.mk` 的 PRODUCT_PACKAGES 移除（A17 樹中沒有此模組）。
+- **Sony 預編譯 `libsdmcore`、`libsdmutils`**：移除，改由原始碼版提供。`libsdm-color`、`libsdm-diag`、`libsdm-disp-vndapis`、`libsdmextension` 仍是 Sony blob（樹中沒有原始碼）。
+- **`libcammw_util` 的 `private_handle_t` 呼叫**：改為 commonsys-intf 的 11 參數建構子，producer/consumer usage 合併為單一 `usage`（0x3b），consumer usage 被丟棄。
+
+## 可能有什麼問題要驗證
+
+- **相機**：
+  - **前鏡頭尚未測試。**
+  - `private_handle_t` 的 usage 欄位位置與 A15 不同，可能再次出現全綠或畫面錯位；若相機崩潰或預覽／拍照異常，先檢查 `shmem.cpp` 這一段。
+- **Light / HDR**：
+  - Sony 的 HDR、Sunlight、boost 功能會失效。
+  - 通用 AIDL light HAL 只處理 LED 與背光，不含 IExtLight 的功能。
+- **顯示**：
+  - 原本 Sony blob 的 HDR、亮度相關行為，改用原始碼版 `libsdmcore` / `libsdmutils` 後可能改變。
+  - `display_intf_headers` 只來自 commonsys-intf（QSSI），`lineage-24.0-caf-msm8998` 內容為 sdm660 display + 兩個提交（HWC 2.3、libion）。
+  - 這兩個提交有手動解衝突，尚未編譯驗證。
+- **音訊**：`sdm660/audio`（fork `lineage-24.0-msm8998-4.19`）已取代 msm8998 audio 的排除，需實機確認音訊。
+- **QSSI**：`TARGET_ENFORCES_QSSI` 會改變 display、audio、data-ipa 的 Soong 設定，尚未驗證對其他模組的影響。
+- **HAL 宣告**：移除 `device_framework_matrix.xml` 後，LineageOS 提供的 HAL 宣告不再被檢查，可能有缺漏。
+- 顯示、音訊、NFC、閃光燈的完整流程仍未驗證。
+
+

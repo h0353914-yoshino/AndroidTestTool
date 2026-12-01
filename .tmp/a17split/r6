@@ -1,0 +1,14 @@
+## 2026-11-17 未完成事項
+
+- 前鏡頭未測試（測試腳本沒有切換前鏡頭的流程）。
+- `vendor/sony/yoshino-common` 與 `vendor/sony/poplar` 的提取結果尚未與 device 端一起提交（依指示，最後一起提交）。
+- `device/sony/yoshino-common` 仍有別人未提交的 `BoardConfigCommon.mk`、`overlay/.../config.xml`、`yoshino.mk`，不在本次提交範圍。
+- `system.img` 未刷：`framework_compatibility_matrix.xml` 的 light 條目移除只存在於 system，目前是可選條目，不影響開機；若要完全一致，需另外刷 system。
+- `init.qcom.rc` 的 allocator 行狀態不明（見 2026-11-12 段落的註記）；`yoshino.mk` 的 libperfmgr 命名空間尚未提交。
+
+## 2026-11-17 重開機指令（刷機用）
+
+- 系統（Android 已開機）：`adb reboot bootloader`
+- Recovery 中：`adb reboot fastboot`（`adb reboot bootloader` 會被覆寫成 FOTA 又回到 recovery，不要用）
+- 第一次進 fastboot 約需 20–90 秒，輪詢時要耐心。
+

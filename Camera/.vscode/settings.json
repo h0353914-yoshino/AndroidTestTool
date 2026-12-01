@@ -1,0 +1,12 @@
+{
+  "chat.mcp.serverSampling": {
+    "servers": {
+      "ghidra-mcp": {
+        "command": "python",
+        "args": ["ghidra/ghidra-mcp/bridge_mcp_ghidra.py"],
+        "transport": "stdio"
+      }
+    }
+  },
+  "cmake.sourceDirectory": "/home/h/tmp/AndroidTestTool/Camera/tools_Libcacao"
+}

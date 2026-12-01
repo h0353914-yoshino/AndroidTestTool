@@ -1,0 +1,288 @@
+# a17：相機 app 的 treble labeling／sepolicy 決策紀錄（2026-11）
+
+> **【已定案（歸檔）】** 這是 treble labeling 檢查失敗後選項 1／選項 2 的來回紀錄。結論：app 留在 system、恢復 `coredomain`（選項 1）；2026-11-17 整包 `m` 已成功。下方標題「目前阻擋」已過期，僅供回頭查當時為何排除選項 2。
+
+## 目前阻擋（較早記錄；2026-11-17 整包 `m` 已成功，以下是否仍報錯需以實際執行結果確認）
+
+- `check-selinux-treble-labeling` 失敗（`BOARD_API_LEVEL >= 202604` 時會強制檢查）：
+  - `semccamera_app`、`scan3d_app` 型別使用 `coredomain` 屬性，但定義在 vendor SEPolicy（`vendor/sony/camera/sepolicy/*.te`）。
+  - `seapp_contexts`（`vendor/sony/camera/sepolicy/seapp_contexts`）中，平台 app `com.sonyericsson.android.camera`、`com.sonymobile.scan3d` 被標在 vendor partition。
+  - 待決定：(a) 把這兩個 app 的 seapp 項目移到 system/product partition，並保留 `coredomain`；(b) 移除 `coredomain` 並改為 vendor 型別；(c) 暫時不做 treble labeling 檢查（不建議，會隱藏問題）。
+
+## 選項 2 修改（treble labeling）
+
+- `vendor/sony/camera/sepolicy/semccamera_app.te`、`scan3d_app.te`：移除 `coredomain` 屬性。
+- `vendor/sony/camera/apps/SemcCameraUI/Android.bp`、`apps/app-scan3d/Android.bp`：加上 `vendor: true`，app 安裝到 vendor 分區（`privileged: true` 之後為 vendor/priv-app）。
+- `vendor/sony/camera/camera-vendor.mk`：`platform-com.sonyericsson.android.camera.xml`、`privapp-permissions-com.sonyericsson.android.camera.xml` 從 system/etc/permissions 改到 vendor/etc/permissions。
+- 編譯：`make bacon -j15`，log：`.tmp/build_a17_opt2.log`。
+- 可能問題（需實機驗證）：vendor 分區的 app 與 system 服務、相機 HAL、cacaoserver 之間的 SELinux 存取可能被拒絕（avc denial）；privapp 權限若未正確載入，相機可能失去權限。
+- 選項 2 第一次編譯：vendor 上的 `SemcCameraUI-xxhdpi-release`、`app-scan3d-release` 需要 `sdk_version`。已在兩個模組加上 `sdk_version: "current"`（保留 `platform_apis: true`）。重編：`make bacon -j15`，log：`.tmp/build_a17_opt2b.log`。若 Soong 不接受兩者並存，改為 `sdk_version: "system_current"` 並移除 `platform_apis`（會改變可用 API）。
+- 選項 2 第二次編譯失敗：vendor 上的 app 不能同時設 `platform_apis: true` 與 `sdk_version`（`platform_apis: This module has conflicting settings`）。另外 `SemcCameraUI` 依賴的 `zxing-core` 是 private API，與 sdk_version 不相容。
+  - 結論：vendor 分區的 app 無法維持 platform API，若要做選項 2，需改為 `sdk_version: "system_current"` 並移除 `platform_apis`，這會改變可用的 API，預期會有大量編譯錯誤與行為改變。
+  - 待決定：(a) 改回選項 1（seapp 項目移到 system 分區，保留 coredomain）；(b) 承擔 API 改寫的工作量，將 vendor app 改為 system_current。
+
+## 暫時移除 vendor/sony/camera
+
+- 使用者已將 `vendor/sony/camera` 上傳到新分支，本地已暫時移除。
+- 移出位置：`.tmp/removed_vendor_sony/camera`（未刪除）。移除前確認：工作樹乾淨、無本地獨有提交，HEAD `e5b84b8` 在遠端 `lineage-24.0`。
+- local manifest 的 `vendor/sony/camera` 專案已移除；`vendor/sony/yoshino-common/Android.bp` 的 namespace import `vendor/sony/camera` 已移除。
+- 因此選項 2 的 sepolicy / Android.bp / permission XML 修改都在這個目錄內，目前不在編譯中。
+- 編譯：`make bacon -j15`，log：`.tmp/build_a17_nocamera.log`。
+- 可能問題：`libcammw_util`、相機 app、cacaoserver 等都不會被建置，相機功能會缺失；其他模組若依賴 `vendor/sony/camera` 的 namespace，會在編譯時報錯。
+- 移除 `vendor/sony/camera` 後的編譯：`vendor/sony/yoshino-common/Android.bp:7707`：`libsomc_chokoballcmn` 依賴未定義的 `libsomc_chokoballpal`。
+  - 待決定：(a) 把 `vendor/sony/camera` 移回（或只移回含 `libsomc_chokoballpal` 的部分）；(b) 移除 `libsomc_chokoballcmn` 對 `libsomc_chokoballpal` 的依賴，但會影響依賴它的功能。
+- 已把 `vendor/sony/camera` 移回原位置，local manifest 的 `vendor/sony/camera` 專案與 yoshino-common 的 namespace import 還原。
+- 兩個相機 app 改為 `sdk_version: "system_current"`，移除 `platform_apis`（`SemcCameraUI/Android.bp`、`app-scan3d/Android.bp`）。
+- 可能問題：`system_current` 只能用公開 SDK API，原本依賴的 hidden / platform API 可能編譯失敗；`zxing-core` 等依賴若是 private API，也會再出現相容性錯誤。
+- 編譯：`make bacon -j15`，log：`.tmp/build_a17_camback.log`。
+- `system_current` 編譯失敗：`SemcCameraUI` 依賴 `zxing-core`，但 `external/zxing/Android.bp` 的 `zxing-core`、`zxing-core-1.7` 都沒有設定 `sdk_version`（預設為 private API），與 system API 不相容。
+  - 待決定：(a) 在 `vendor/sony/camera` 內新增一個 `java_library`（`sdk_version: "system_current"`，原始碼取自 `external/zxing/core/src/main`），讓 SemcCameraUI 改依賴它；(b) 改用其他已公開的條碼 library（需找替代）。
+- 參考 `App_smali/SemcCameraUI-xxhdpi`（分支 `ref/smali-2.9.2.A.0.10-a14`，commit `924f4313`）：
+  - 原版 APK 內建 zxing（`smali/com/google/zxing/` 共 265 個檔案），即 app 自帶一份 zxing，而不是用系統 library。
+  - 使用 zxing 的 app 程式碼只有 8 個檔案，都在 `com/sonyericsson/android/camera/qrdetection/`（`QrDetector`、`QrDetectionController`、`PlanarYUVLuminanceSource` 等）。
+  - 常用類別：`Result`、`BarcodeFormat`、`NotFoundException`、`FormatException`、`ResultPoint`、`common/BitMatrix`。
+  - 結論：選項 1（在 camera 樹內以 system_current 編譯 zxing）最接近原版打包方式；選項 2 的改動範圍限於 qrdetection 這 8 個檔案，但 AOSP 公開 SDK 沒有現成條碼 library，需要選第三方替代。
+- 選項 1 已套用：`vendor/sony/camera/apps/zxing-core-sdk/`（238 個 java 原始碼，附 LICENSE、NOTICE，取自 `external/zxing/core`），`sdk_version: "system_current"`；`SemcCameraUI` 依賴改為 `zxing-core-sdk`。注意：`vendor/sony/camera` 目前有未提交的修改（`apps/SemcCameraUI`、`apps/app-scan3d`、`apps/zxing-core-sdk/`）。
+- 編譯：`make bacon -j15`，log：`.tmp/build_a17_zxing1.log`。
+- 選項 1 後的編譯：`camera.msm8998.so` 的 ELF 檢查失敗：DT_NEEDED `android.frameworks.displayservice@1.0.so` 未在 shared_libs。（2026-11-17 已解決：blob 從提取清單移除。）已對 `camera.msm8998` 加上 `check_elf_files: false`（與 `libcameralight` 相同做法）。
+  - 風險比 libcameralight 高：`camera.msm8998` 是相機 HAL 本體，執行時若找不到 `android.frameworks.displayservice@1.0.so` 會載入失敗，相機無法使用。必須實機驗證。
+  - 重編：`make bacon -j15`，log：`.tmp/build_a17_zxing1b.log`。
+- 移除 `coredomain` 後的 sepolicy 檢查失敗：`sepolicy_neverallows` 出現 71 個 neverallow 違規，`semccamera_app`、`scan3d_app` 對 `service_manager` 的 `find`（如 `oem_lock_service`、`updatelock_service`、`cacaoserver_service`）被禁止。
+  - 原因：`coredomain` 屬性被移除後，這兩個型別落入平台的 neverallow 規則範圍，原本的 service 存取被擋。
+  - 待決定：(a) 恢復 `coredomain`（回到選項 1，seapp 移到 system 分區）；(b) 為這些服務加上針對性的 neverallow 例外，但這會放寬平台規則。
+- 選項 2 的 sepolicy 例外（方案 b）：
+  - `vendor/sony/camera/sepolicy/cacaoserver.te`：`typeattribute cacaoserver_service app_api_service;`
+  - 新增 `vendor/sony/camera/sepolicy/platform_service_exemptions.te`：`typeattribute oem_lock_service app_api_service;`、`typeattribute updatelock_service app_api_service;`
+  - 風險：`oem_lock_service`、`updatelock_service` 是平台型別，vendor 端加 attribute 可能被 sepolicy 拒絕；`app_api_service` 會讓 app 可以 find 這些服務，等於放寬了平台的 neverallow。
+  - 重編：`make bacon -j15`，log：`.tmp/build_a17_opt2sep.log`。
+- 方案 b（`app_api_service` 例外）後的結果：violations 從 71 降到 66，但仍然失敗。
+  - 違規不只是 cacaoserver、oem_lock、updatelock：`scan3d_app` 會 find 更多平台服務（`lineage_trust_service`、`gfxinfo_service`、`inputflinger_service`、`diskstats_service`、`npu_service`、`cacheinfo_service`、`app_integrity_service`、`bg_install_control_service`、`system_config_service` 等）。
+  - 結論：逐一加例外不可行（數量大、且會實質放寬平台的 treble 規則）。方案 b 不建議。
+  - 待決定：恢復 `coredomain`（選項 1，seapp 移到 system 分區）。
+- 補充：剩餘 66 個違規涉及 33 個不同的平台服務（含 `window_service`、`adb_service`、`activity_structured_service` 等），且 `scan3d_app`、`semccamera_app` 各 33 筆，表示 app 會大範圍 find 平台服務。要全部豁免等於關閉這段 neverallow，不建議。
+
+## 選項 1 拆分（coredomain 恢復，app 留在 system）
+
+- 撤回方案 b 的 `app_api_service` 例外（`cacaoserver.te` 那行與 `platform_service_exemptions.te`）。
+- 撤回選項 2 的 app 改動：`SemcCameraUI`、`app-scan3d` 恢復 `platform_apis: true`、移除 `sdk_version`、`vendor: true`；`SemcCameraUI` 依賴改回 `zxing-core`；權限 XML 恢復到 system 分區。
+- 新增 `vendor/sony/camera/sepolicy_system_ext/`：`semccamera_app.te`、`scan3d_app.te`（`coredomain` 恢復），以及只含兩個 app 的 `seapp_contexts`。`sepolicy/seapp_contexts` 已移除這兩筆。
+- `vendor/sony/camera/sony-camera.mk` 加上 `SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += vendor/sony/camera/sepolicy_system_ext`。
+- `cacaoserver.te` 仍保留 vendor 端的 `allow semccamera_app cacaoserver_service:service_manager find;`，需要實機或編譯確認 vendor 端能否看到 system_ext 的 `semccamera_app`，必要時用 `SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS` 公開。
+- 注意：`zxing-core-sdk` 目錄仍存在但已不再被 SemcCameraUI 使用。
+- 編譯：`make bacon -j15`，log：`.tmp/build_a17_split.log`。
+- 拆分後編譯失敗：`vendor/sony/camera/sepolicy_system_ext/semccamera_app.te:86`：`unknown type cacaoserver_tmpfs`。
+  - 原因：`system_ext` 的 policy 看不到 vendor 的型別（`cacaoserver_tmpfs`）。`semccamera_app` 也是 system_ext 型別，vendor 的 `cacaoserver.te` 反過來也看不到它。兩個方向都需要 public 曝露。
+  - 待決定：(a) 把 `cacaoserver_tmpfs` 與 `semccamera_app` 的宣告分到 `SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS` / vendor public 的檔案中曝露；(b) 把 vendor 端 `cacaoserver` 相關規則全部移到 vendor，system_ext 端不再直接引用 vendor 型別（需要 cacaoserver 提供 system 可見的介面）。
+- 改用 public 曝露（選項 1）：
+  - `vendor/sony/camera/sepolicy_system_ext/semccamera_app.te`：移除 `cacaoserver_tmpfs` 的 allow（移到 vendor）；`type semccamera_app` 宣告移到 public 檔案。
+  - 新增 `vendor/sony/camera/sepolicy_system_ext_public/semccamera_app.te`：`type semccamera_app, domain, coredomain;`。
+  - `vendor/sony/camera/sepolicy/cacaoserver.te`：加上 `allow semccamera_app cacaoserver_tmpfs:file { read write map getattr };`。
+  - `vendor/sony/camera/sony-camera.mk`：加上 `SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS += vendor/sony/camera/sepolicy_system_ext_public`。
+  - 注意：這是依 AOSP 分區方向推論，尚未編譯確認。編譯：`make bacon -j15`，log：`.tmp/build_a17_public.log`。
+- 公開曝露後的 sepolicy 檢查已通過（無 neverallow / treble 違規）；編譯進行到 `check_vintf_all` 失敗：
+  - `ERROR: files are incompatible: Runtime info and framework compatibility matrix are incompatible: Kernel FCM Version is 5 and kernel version is 4.19.325, but the first kernel FCM version allowed for kernel version 4.19.y is 7`。
+  - 與相機的 sepolicy 變更無關，是 kernel FCM（framework compatibility matrix 的 kernel 版本）與 4.19 核心不相容。`PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS=true` 會強制檢查。
+  - 可能原因：先前移除 `vendor/lineage/config/device_framework_matrix.xml`（該檔可能宣告了 kernel FCM）。
+  - 待決定：(a) 修正 device 的 framework compatibility matrix，宣告 kernel FCM 7 以上；(b) 暫時不強制 VINTF kernel 檢查（`PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false`）。
+  - log：`.tmp/build_a17_public.log`。
+- FCM 7 的 4.19.325 核心需求檢查（比對 `out/.../KERNEL_OBJ/.config`）：不符合。
+  - 基本區段（sec0，267 項）不符 4 項：`CONFIG_CRYPTO_CHACHA20POLY1305`、`CONFIG_SONY_FF`、`CONFIG_TRACE_GPU_MEM`、`CONFIG_XFRM_MIGRATE` 皆為未啟用。
+  - 其他區段另有 `CONFIG_CFI_CLANG`（sec2、sec4）、`CONFIG_AEABI`（sec1）、`CONFIG_PAGE_TABLE_ISOLATION`、`CONFIG_RETPOLINE`（sec3）、`CONFIG_ACPI`（sec6）不符。其中 AEABI、ACPI、PTI、RETPOLINE 看起來是其他架構的需求，但矩陣沒有 arch 條件，需再確認 libvintf 的套用規則。
+  - 結論：不滿足。前 4 項可以用 kernel config 補上；CFI_CLANG 需要 LTO 與較多改動。
+- 補 kernel config（`kernel/sony/msm8998/arch/arm64/configs/sony/yoshino.config`）：`CONFIG_SONY_FF=y`（原為 not set），新增 `CONFIG_CRYPTO_CHACHA20POLY1305=y`、`CONFIG_TRACE_GPU_MEM=y`、`CONFIG_XFRM_MIGRATE=y`。尚未確認這些設定是否因 Kconfig 相依而被 olddefconfig 忽略。
+  - 重編：`make bacon -j15`，log：`.tmp/build_a17_kcfg.log`。之後要用 KERNEL_OBJ/.config 與 FCM 7 重新比對。
+- 第一次補 config 後 `TRACE_GPU_MEM` 仍未啟用（`bool`，只能由 `GKI_HIDDEN_GPU_CONFIGS` select）。已把 yoshino.config 的 `CONFIG_TRACE_GPU_MEM=y` 改為 `CONFIG_GKI_HIDDEN_GPU_CONFIGS=y`。VINTF 結果仍為 Kernel FCM 5，要等這次重編後確認。
+  - 重編：`make bacon -j15`，log：`.tmp/build_a17_kcfg2.log`。
+- 重編後（`CONFIG_GKI_HIDDEN_GPU_CONFIGS=y`，`TRACE_GPU_MEM=y` 已啟用）：
+  - 基本區段（sec0）已全部符合。
+  - 仍不符的區段：sec1 `CONFIG_AEABI`（32 位元 ARM）、sec2 與 sec4 `CONFIG_CFI_CLANG`、sec3 `CONFIG_PAGE_TABLE_ISOLATION`、`CONFIG_RETPOLINE`（x86）、sec6 `CONFIG_ACPI`。
+  - VINTF 仍回報 `Kernel FCM Version is 5`，編譯失敗。
+  - 結論：`AEABI`、`PAGE_TABLE_ISOLATION`、`RETPOLINE` 是其他架構的需求，ARM64 上無法啟用；矩陣沒有 arch 條件，所以 FCM 7 在這顆核心上無法滿足。
+  - 待決定：選項 2（暫時關閉 `PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS`）。
+- 比對 ederevx kernel（`ederevx/android_kernel_qcom_msm8998-4-19`，分支 `msm8998-oneplus`）：
+  - `arch/arm64/configs/vendor/msm8998-perf_defconfig`：`CONFIG_LTO_CLANG=y`、`CONFIG_CFI_CLANG=y`。
+  - `arch/arm64/configs/defconfig`：`CONFIG_ACPI=y`（base defconfig）。
+  - 他們沒有 `AEABI`、`PAGE_TABLE_ISOLATION`、`RETPOLINE` 的設定，所以這三項在他們的核心上也不存在。
+  - 我們的 `yoshino.config`：`CONFIG_LTO_NONE=y`（`LTO_CLANG` 未啟用），因此 `CFI_CLANG` 無法啟用；`ACPI` 也沒有啟用。
+  - 差異：CFI 需要 LTO_CLANG；ACPI 需要加上 `CONFIG_ACPI=y`。
+  - 待決定：是否改回 LTO（之前紀錄 THINLTO 增加約 8 KB，而 LTO_NONE 是先前的決定），以及是否加上 `CONFIG_ACPI=y`。
+  - OnePlus 的 `PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := true`，他們沒有關閉檢查。
+- 依 ederevx 的設定修改 `yoshino.config`：`CONFIG_LTO_CLANG=y`（原 `LTO_NONE`）、`CONFIG_CFI_CLANG=y`、`CONFIG_ACPI=y`。
+  - 注意：這推翻了先前「保留 LTO_NONE」的決定，LTO 會增加編譯時間與 Image 大小。
+  - 重編：`make bacon -j15`，log：`.tmp/build_a17_cfi.log`。
+- LTO_CLANG + CFI_CLANG + ACPI 重編後：
+  - `CONFIG_LTO_CLANG=y`、`CONFIG_CFI_CLANG=y` 已生效，`CFI_CLANG` 的不符項消失。
+  - `CONFIG_ACPI=y` 沒有生效：`ACPI` 依賴 `ARCH_SUPPORTS_ACPI`，arm64 只有在 `UEFI runtime support`（`CONFIG_EFI`）開啟時才會選取。目前 `CONFIG_EFI` 是 not set。
+  - 仍不符：`CONFIG_ACPI`（需要 EFI）、`CONFIG_AEABI`（32 位元 ARM）、`CONFIG_PAGE_TABLE_ISOLATION`、`CONFIG_RETPOLINE`（x86）。後三項在 ARM64 上不適用，ederevx 也沒有設定。
+  - VINTF 仍回報 `Kernel FCM Version is 5`，編譯失敗（`check_vintf_compatible`）。
+  - 待決定：(a) 開啟 `CONFIG_EFI`（會改變開機與 EFI runtime 行為，需評估）；(b) 暫時關閉 `PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS`（選項 2）。
+- 依選項 1：`yoshino.config` 加上 `CONFIG_EFI=y`，讓 `ACPI` 依賴的 `ARCH_SUPPORTS_ACPI` 生效。
+  - 風險：EFI 會改變開機與 EFI runtime 行為，需實機驗證開機正常。
+  - 重編：`make bacon -j15`，log：`.tmp/build_a17_efi.log`。之後要確認 `.config` 的 `CONFIG_ACPI=y`，並重新比對 FCM 7。
+- 開啟 `CONFIG_EFI` 後核心編譯失敗：`drivers/iommu/arm-smmu.c:5648`：`unused function 'arm_smmu_device_acpi_probe'`（`-Werror`）。ACPI 生效後，SMMU 的 ACPI probe 沒有被呼叫端使用。
+  - 處理：在 `arm_smmu_device_acpi_probe` 定義加上 `__maybe_unused`（kernel 原始碼的修改，之後要保留）。
+  - 重編：`make bacon -j15`，log：`.tmp/build_a17_efi2.log`。
+- 開啟 EFI + SMMU 修正後重編：`CONFIG_ACPI=y` 已生效，但 VINTF 仍回報 `Kernel FCM Version is 5`，編譯失敗（`check_vintf_compatible`）。log：`.tmp/build_a17_efi2.log`。
+- 發現 VINTF kernel 檢查失敗的直接原因：`device/sony/yoshino-common/manifest.xml` 宣告 `target-level="5"`，錯誤訊息中的 `Kernel FCM Version is 5` 就是來自這裡。ederevx（`lineage-24.0-msm8998-4.19`）的 `manifest.xml` 是 `<manifest version="2.0" type="device" target-level="7">`，所以他們保留 `PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := true` 也能通過。
+  - 影響：先前補的 kernel config（LTO/CFI/EFI/ACPI、`arm-smmu.c` 的 `__maybe_unused`）可能有部分不需要；`AEABI`、`PAGE_TABLE_ISOLATION`、`RETPOLINE` 在 ederevx 也沒有設定卻能通過，表示這幾項在 ARM64 上不會被強制。
+  - 待決定：把 `target-level` 改為 7（可能連帶暴露 device manifest 與 FCM 7 的 HAL 版本不相容），再重編確認。
+- 核心修改已暫存到新分支：`kernel/sony/msm8998` 的 `fcm7-kernel-config`（commit `678bea05fb3f`，「arm64: configs: sony: Meet FCM 7 kernel requirements」，未 push）。內容：`yoshino.config` 的 `SONY_FF`、`CRYPTO_CHACHA20POLY1305`、`XFRM_MIGRATE`、`GKI_HIDDEN_GPU_CONFIGS`、`LTO_CLANG`、`CFI_CLANG`、`ACPI`、`EFI`，以及 `drivers/iommu/arm-smmu.c` 的 `__maybe_unused`。本分支 `lineage-24.0`（`19b819f1`）已還原乾淨（`KernelSU-Next/` 為原本未追蹤的目錄）。
+- `device/sony/yoshino-common/manifest.xml` 的 `target-level` 由 5 改為 7。重編：`make bacon -j15`，log：`.tmp/build_a17_tl7.log`。
+  - 風險：device manifest 與 FCM 7 的 HAL 版本可能不相容；此次核心使用的是還原後的設定（沒有 LTO/CFI/EFI/ACPI 與前述 4 項 config），VINTF kernel 檢查可能因 level 7 的 sec0 需求而失敗。
+- `target-level="7"` 重編結果：`check_vintf_compatible` 失敗：`No compatible kernel requirement found (kernel FCM version = 7)`。Kernel FCM 版本已經是 7，現在是核心 config 不符合 level 7 的需求。log：`.tmp/build_a17_tl7.log`。
+- 更正先前的判讀：FCM 7 的 4.19 各區段有 `<conditions>`（我之前誤找 `conditionalConfig`）。以還原後的核心實際比對：
+  - 套用的區段：sec0（無條件，缺 4 項：`CRYPTO_CHACHA20POLY1305`、`SONY_FF`、`TRACE_GPU_MEM`、`XFRM_MIGRATE`）、sec2（`CONFIG_ARM64=y`，缺 `CFI_CLANG`）、sec5/7/8/9/10 皆符合。
+  - 不套用的區段：sec1（`CONFIG_ARM`）、sec3（`CONFIG_X86`）、sec4（`CONFIG_X86_64`）、sec6（`CONFIG_OF` 為 n 才需要 `ACPI`）。
+  - 結論：只需補 5 項（上述 4 項 + `CFI_CLANG`，後者需要 `LTO_CLANG`）；先前加的 `CONFIG_EFI`、`CONFIG_ACPI` 與 `arm-smmu.c` 的 `__maybe_unused` 都不需要，可從 `fcm7-kernel-config` 分支拿掉。
+- `kernel/sony/msm8998` 的 `fcm7-kernel-config` 分支已精簡（新增提交 `9bd70711e697`「arm64: configs: sony: Drop EFI and ACPI」，未 push）：與 `lineage-24.0` 的差異只剩 `SONY_FF=y`、`CRYPTO_CHACHA20POLY1305=y`、`GKI_HIDDEN_GPU_CONFIGS=y`（選取 `TRACE_GPU_MEM`）、`XFRM_MIGRATE=y`、`LTO_CLANG=y`（`LTO_NONE` 關閉）、`CFI_CLANG=y`；`arm-smmu.c` 的修改與 `EFI`、`ACPI` 已移除。本分支 `lineage-24.0` 維持 `19b819f1`，未切換。
+- 尚未編譯驗證：需把核心 checkout 暫時切到 `fcm7-kernel-config` 再編譯，才能確認 level 7 的 VINTF 檢查是否通過。
+- 核心：已把 `fcm7-kernel-config` 的內容合併為 `lineage-24.0` 上的一個提交 `f6d4236f1214`「arm64: configs: sony: Meet FCM 7 kernel requirements」（未 push），並刪除暫存分支 `fcm7-kernel-config`。內容僅 `arch/arm64/configs/sony/yoshino.config`（`SONY_FF`、`CRYPTO_CHACHA20POLY1305`、`GKI_HIDDEN_GPU_CONFIGS`、`XFRM_MIGRATE`、`LTO_CLANG`、`CFI_CLANG`）。`arm-smmu.c` 無變更。
+- 待辦：以這個核心重新編譯，確認 level 7 的 VINTF kernel 檢查是否通過（同時 `device/sony/yoshino-common/manifest.xml` 的 `target-level="7"` 仍在）。
+- 以合併後的核心（`lineage-24.0` 的 `f6d4236f1214`）與 `target-level="7"` 重新編譯：`make bacon -j15`，log：`.tmp/build_a17_fcm7.log`。
+- 編譯成功（`BUILD_EXIT=0`，17 分 47 秒）：`check_vintf_compatible` 通過，level 7 的 kernel FCM 檢查已過。log：`.tmp/build_a17_fcm7.log`。
+- 待辦：實機測試（開機、相機、NFC、音訊、顯示）。
+- 未壓縮核心大小（`fcm7` 合併後、`lineage-24.0` 的 `f6d4236f1214`）：`arch/arm64/boot/Image` 檔案大小 50,202,648 B；Image header 的 `image_size` 54,702,080 B（`text_offset` 0x80000）。
+  - 設定：`LTO_CLANG=y`、`RANDOMIZE_BASE=y`、`RELOCATABLE=y`、`RELR=y`。
+  - 比較基準：先前 4.19 無 KASLR+RELR 版本 46,002,200 B；4.4 版本 44,599,328 B。注意：先前數值是 header image_size，與這次的檔案大小單位不同，比較時要用同一欄位。
+- 整包刷入測試（`lineage-24.0-20261110-UNOFFICIAL-poplar.zip`）：
+  - 已 `reboot recovery`，`adb push` 到 `/sdcard/rom.zip`（87.7 MB/s，約 13 秒，成功）。
+  - `twrp install /sdcard/rom.zip` 失敗：`Updater 程序錯誤結束: 6`，安裝中止。未執行 updater-script 的 `Target:` 輸出，表示 update-binary 在執行腳本前就失敗。
+  - 使用的 recovery 是 OrangeFox（`recovery.log` 有 OrangeFox 字樣）。zip 的 `META-INF/com/google/android/update-binary` 為 2.4 MB，與先前 A15 包的安裝器格式可能不同。
+  - 未清除 data；裝置目前停在 recovery。系統分區是否已寫入，需進一步確認（updater 很可能在寫入前中止）。
+  - 待決定：(a) 重開機到系統，確認舊系統仍可開機；(b) 調查 update-binary 與 OrangeFox 的相容性；(c) 改用 fastboot 刷各分區映像。
+- 選項 2 調查結果：
+  - ROM zip 的 `META-INF/com/google/android/update-binary` 是 aarch64 靜態連結（2.4 MB），在裝置上可以執行，但立即輸出 `arc4random data MADV_WIPEONFORK failed` 後 `Aborted`。
+  - 裝置 recovery 的核心是 `4.4.302-whatawurst+`（目前 recovery 所用的核心），不是我們 4.19 的核心。`MADV_WIPEONFORK` 需要 4.14 以上的核心支援，這很可能是 updater 中止的原因（推論，尚未直接證實）。
+  - 也就是說，這個 A17 updater 無法在目前 4.4 的 recovery 核心上運作，這不是 zip 內容的問題。
+  - 待決定：(a) 用含 4.19 核心的 recovery 映像再試（需要另外建置 recovery 映像）；(b) 改用 fastboot 直接刷分區映像（system、vendor、boot）。
+- 選項 2（fastboot 刷分區）：
+  - 映像確認：`boot.img` 24,633,344 B、`system.img` 2,142,368,468 B（分區 5,242,880,000 B）、`vendor.img` 494,051,620 B（分區 1,610,612,736 B），皆可容納。
+  - `adb reboot bootloader`、`adb reboot fastboot` 從 recovery 發出後，裝置仍回到 `recovery`，fastboot 與 adb 都沒有出現 bootloader 裝置。
+  - 目前停在 recovery；需要人工進入 bootloader（OrangeFox 的 Reboot 選單或實體按鍵）後，才能用 `fastboot` 刷入。
+- fastboot 刷入（非 A/B 機型，bootloader unlocked，未清除 data）：`boot` OKAY、`vendor` OKAY（482,472 KB）、`system` OKAY（sparse，25 秒，`SYSTEM_EXIT=0`）。已執行 `fastboot reboot`。
+  - log：`.tmp/fb_vendor.log`、`.tmp/fb_system.log`。
+  - 待辦：確認開機、`ro.lineage.version`，以及實機測試（開機、相機、NFC、音訊、顯示）。
+- 無法開機、無限重啟（UART 紀錄 `F:\PL\Android\uart_20261111_015919.txt`，WSL 路徑 `/mnt/f/PL/Android/uart_20261111_015919.txt`）：
+  - 共 15 次開機（`PBL, Start` 出現 15 次）。
+  - 最後一次：bootloader 正常載入 boot 映像（24,637,440 B）、驗證為 ORANGE（unlocked），顯示與背光初始化完成後，log 停止，沒有任何核心訊息。
+  - 判斷：問題在核心啟動階段（核心前期崩潰或靜默重置），不在 bootloader。log 中沒有 kernel panic 或 watchdog 的明確字樣。
+  - 可疑因素（待驗證）：新核心啟用 `LTO_CLANG` / `CFI_CLANG`；與 A17 userspace 的核心需求；或 boot.img 與 A17 system 的不相容。
+  - 待決定：(a) 先用先前可開機的核心（`.tmp/flash_gpio21/boot_with_relr.img`）刷 boot，區分是核心還是 userspace 的問題；(b) 用 `LTO_NONE` 重編核心再試。
+- A15 4.19 核心（選項 2）：找不到先前的 `boot_with_relr.img`（`.tmp` 內已無），改為從 `kernel/sony/msm8998` 的 `19b819f1`（RELR/KASLR，對應 A15 能開機的核心）建立 worktree `.tmp/kernel_a15`，以 `clang-r547379` 編譯。log：`.tmp/a15_kb.log`。
+- A15 4.19 核心臨時開機測試（`fastboot boot`，未寫入分區）：
+  - 第一版（A15 核心 `Image.gz-dtb` 不含 appended DTB）：bootloader 報 `DTB offset is incorrect, kernel image does not have appended DTB`。
+  - 第二版（A15 `Image.gz` + A17 的 3 個 DTB 段）：bootloader 報 `Dtb header can get corrupted due to runtime kernel size`，`Failed to boot Linux, Going down for shutdown`，接著 `ResetSytem request`。
+  - 之後裝置在 `fastboot` 與 `adb` 都無回應（很可能已關機）。UART：`.tmp` 外 `F:\PL\Android\uart_20261111_015919.txt`，共 23 次開機。
+  - 判斷：A15 核心的 DTB 放置位置與 Sony bootloader 依核心 image_size 計算的位置不合（與 RELR 核心的 image_size 有關，推論）。
+  - 待決定：(a) 調整 DTB 放置（需要分析 bootloader 的 DTB 位置計算）；(b) 放棄 A15 核心，回到 A17 核心除錯；(c) 需要使用者先手動開機到 fastboot。
+- 依指示：在 `19b819f1d1b6378a61e18aece0c59297c4aa37dc` 直接編譯 boot.img。
+  - 做法：`kernel/sony/msm8998` 暫時 detach 到 `19b819f1`（工作樹無已追蹤的修改），`make bootimage -j15`，log：`.tmp/build_boot_19b819.log`。
+  - 完成後需切回 `lineage-24.0`（`f6d4236f1214`），不要留在 detached HEAD。
+- 19b819f1 的 boot 編譯依指示取消（`BOOT_EXIT=CANCELLED`，log：`.tmp/build_boot_19b819.log`）。
+- 核心：`kernel/sony/msm8998` 目前在分支 `uart`，HEAD `2e024067fff6`（UART，修改 `yoshino.config` 的 2 行）。
+- 裝置：`device/sony/yoshino-common` 在 `lineage-24.0` 新增提交 `b2e9375b`（cherry-pick 自 `1fb2b96c`，`BOARD_KERNEL_CMDLINE` 加入 `earlycon=msm_serial_dm,0x0c1b0000 console=ttyMSM0,115200n8`）。未 commit 的 WIP 已用 stash 保留並還原。
+- 重新編譯 boot：`make bootimage -j15`，log：`.tmp/build_boot_uart.log`。
+- 注意：核心 repo 目前不在 `lineage-24.0`；之後要回 `lineage-24.0`（`f6d4236f1214`）或保留 `uart`，需再確認。
+- 依指示修正：核心 `lineage-24.0` 上 cherry-pick `2e024067fff6` 成為 `520a8aecc570`（UART，`yoshino.config` 2 行），不切換分支。
+  - 先前在 `uart` 分支的 boot 編譯已取消（`.tmp/build_boot_uart.log` 標記 CANCELLED）。
+  - 裝置 `lineage-24.0` 的 `b2e9375b`（cherry-pick 自 `1fb2b96c`）保留。
+- 開始編譯 boot：`make bootimage -j15`，log：`.tmp/build_boot_lineage_uart.log`。
+- `lineage-24.0`（`520a8aecc570`，含 UART cherry-pick）的 boot.img `fastboot boot` 測試：
+  - bootloader 正常載入 24,637,440 B 的 boot，`Decompressing kernel image` 完成後報 `Dtb header can get corrupted due to runtime kernel size`，`Failed to boot Linux, Going down for shutdown`，接著 `ResetSytem request`。與先前 A15 核心（附加 DTB）的失敗訊息相同。
+  - 核心 Image header `image_size` = 0x342b000（54,702,080 B）。先前能開機的 RELR 核心（19b819f1）為 0x3042000（約 48.5 MB）。差約 6.2 MB，主要來自 `LTO_CLANG=y`（目前的 `.config`：`CONFIG_LTO_CLANG=y`，`LTO_NONE` 未設定）。
+  - 推論：bootloader 依核心 runtime size 放置 DTB，超過上限時 DTB header 被破壞。LTO 是最可能的原因（尚未以關閉 LTO 直接驗證）。
+  - 待決定：(a) 改回 `LTO_NONE` 重編測試開機（代價：CFI_CLANG 不再啟用，FCM 7 的 CFI 項目會不符）；(b) 保留 LTO，改用其他方式縮小核心（需評估）。
+- 選項 2（保留 LTO 類型、縮小核心）：ThinLTO 測試（`CONFIG_THINLTO=y`，取代 `LTO_CLANG=y`）。
+  - 獨立輸出 `.tmp/kout_thin` 的 `image_size` = 0x302b000（50,507,776 B）。
+  - 比較：先前能開機的 RELR 核心 `image_size` = 0x3042000（50,601,984 B）。ThinLTO 低於此值約 94 KB，理論上可以開機。
+  - 注意：先前紀錄「50.3 MB」是計算錯誤，正確是 50.6 MB。
+  - 完整 boot 編譯：`make bootimage -j15`，log：`.tmp/build_boot_thin.log`。之後用 `fastboot boot` 測試（需要使用者手動進入 fastboot）。
+- 刷入 ThinLTO boot（`boot.img` 22,839,296 B，`KERNEL_OBJ` `image_size` 0x302b000）：`fastboot flash boot` OKAY，未清除 data，已執行 `fastboot reboot`。
+  - 注意：此 boot 先前未以 `fastboot boot` 測試，是直接刷入。
+  - 待辦：確認是否開機（UART `F:\PL\Android\uart_*.txt` 與 adb）。
+- ThinLTO boot 刷入後 UART（`F:\PL\Android\uart_20261111_023822.txt`）：
+  - 核心已經執行（kernel 印出 `[   27.xxx]` 的訊息，init 進入 `DSU not detected`、`AVB is not enabled`）。**越過先前的 `Dtb header can get corrupted` 錯誤**。
+  - `[  97–101 s] ufshcd-qcom ... NOP OUT failed -110`（UFS 逾時）。
+  - `[  32.049] IPA: unrecoverable error has occurred, asserting` → `kernel BUG at drivers/platform/msm/ipa/ipa_api.c:3468`，發生在 `ipa3_load_ipa_fw`（kworker），`Oops - BUG: 0`。
+  - 之後 log 停止成長，裝置在 adb 與 fastboot 都沒有回應。
+  - 推論：IPA 韌體載入失敗（modem / IPA 韌體與 A17 vendor 或 DT 不符，待查）；UFS 錯誤可能是 DT 或韌體相關（待查）。
+- IPA 韌體查詢結果：
+  - 核心 `ipa3_load_ipa_fw` → `ipa3_pil_load_ipa_fws("ipa_fws")` 失敗，最後 `ipa_fws: Failed to locate blob ipa_fws.b03 or blob is too big(rc:-2)`（-2 = ENOENT，找不到檔案，不是大小問題）。
+  - UART：`ipa_fws.mdt`、`b02`、`b03`、`b04` 皆 `Falling back to syfs fallback`，即直接路徑找不到。
+  - `device/sony/yoshino-common/init/ueventd.qcom.rc:31` 設定 `firmware_directories /vendor/firmware_mnt/image/`。也就是 PIL 韌體的搜尋路徑是 `/vendor/firmware_mnt/image/`（韌體分區），不是 `/vendor/firmware/`。
+  - 建置的 `vendor/firmware/ipa_fws.*`（與 `proprietary-files.txt` 一致，b03 為 128 B）放在 `/vendor/firmware/`，核心不會從那裡找。
+  - 推論：韌體分區（`firmware_mnt/image`）中的 ipa_fws 檔案與 A17 不匹配，或不存在。需要裝置上的實際內容確認（需要 adb 或 fastboot 存取，目前不可用）。
+  - 待確認：裝置上 `/vendor/firmware_mnt/image/` 的 `ipa_fws.*` 是否存在、版本是否與 A17 相符。
+- SO-01K（BH904ULGAT）刷入 poplar A17 ROM（使用者指示「都通用，直接刷」）：`boot` OKAY、`vendor` OKAY、`system` OKAY（29 秒，`SYSTEM_EXIT=0`），未清除 data，已 `fastboot reboot`。
+  - 風險：SO-01K 與 G8342 不同機型，此 ROM 的 updater-script 會檢查 `poplar`；SO-01K 原本的系統、核心與 4.4 環境已被覆蓋，無法直接回復。
+  - log：`.tmp/so01k_system.log`。
+  - 待辦：確認開機與 `ro.lineage.version`。
+- SO-01K 刷入 poplar A17 ROM 後重啟 2 次，使用者手動回到 fastboot。尚未確認失敗原因（沒有 UART / adb 紀錄）。目前不再刷入。
+  - 待決定：(a) 找 SO-01K 原廠或可用的 boot / system / vendor 映像來還原；(b) 不還原，改用 fastboot 查詢分區資訊與 log。
+- SO-01K UART `F:\PL\Android\uart_20261111_182341.txt` 分析（第一個有 kernel log 的紀錄）：
+  - 核心確實執行：`Linux version 4.19.325-cip136-st20-perf-g520a8aecc570-dirty`，`Machine model: SoMC Poplar-ROW(MSM8998 v2.1)`。Bootloader 選到 poplar 的 DTB。
+  - 約 32 秒：`vold: Error getting bootctrl v1.0 module.` → `vdc: Command: cryptfs enablefilecrypto Failed: ... DEAD_OBJECT` → `reboot: Restarting system with command 'vold-failed'`。
+  - 根因（使用者空間）：vold 找不到 boot control HAL（bootctrl v1.0）。檢查建置出的 `vendor` 映像：沒有 `android.hardware.boot` 的 VINTF manifest，`vendor/bin/hw` 與 `vendor/lib64/hw` 也沒有 bootctrl 模組；`device/sony/poplar` 與 `yoshino-common` 的 `.mk` 也沒有引用。
+  - 另外：SO-01K 的 userdata 是舊 4.4 ROM 加密的，若保留 data，FBE 金鑰可能不符，需要評估是否要清除 data（破壞性，需使用者同意）。
+  - 修正方向（待決定）：在 device 的 PRODUCT_PACKAGES 加入 bootctrl HAL（`hardware/qcom-caf/bootctrl` 或 `android.hardware.boot@1.0-service`）與對應 VINTF manifest，重新編譯。
+- 修正（SO-01K vold-failed）：`device/sony/yoshino-common/yoshino.mk` 新增 `PRODUCT_PACKAGES += android.hardware.boot-service.qti`（來源 `hardware/qcom-caf/bootctrl/aidl`，附 VINTF fragment `boot-service.qti.xml` 與 init rc）。
+  - 重新編譯：`make bacon -j15`，log：`.tmp/build_bootctrl.log`。
+  - 計畫：完成後 `fastboot -w`（清除 data，依使用者指示），刷 boot / vendor / system，並確認 vold 不再 `Error getting bootctrl`。
+- 問：為什麼 A15（22.2 / 4.19）不需要 `android.hardware.boot-service.qti`？查詢結果（未完全確定）：
+  - A15 的 device（`lineage-22.2_4.19`、`lineage-22.2`）、`vendor/sony/yoshino-common`、`proprietary-files.txt`、device manifest：皆沒有 boot 相關的套件或 VINTF 宣告。
+  - LineageOS qcom common `lineage-22.2`：只有 `PRODUCT_SOONG_NAMESPACES += hardware/qcom-caf/bootctrl`，沒有加 boot 服務套件。
+  - `hardware/qcom-caf/bootctrl` 的 22.2 分支與目前內容相同（含 `aidl/` 內的 `android.hardware.boot-service.qti` cc_binary）。也就是 A15 也有可建置的 AIDL 服務，只是沒有被加入 PRODUCT_PACKAGES（就目前能看到的樹）。
+  - vold 的行為（`hardware/interfaces/boot/aidl/client/BootControlClient.cpp`）：先找 AIDL `android.hardware.boot.IBootControl/default`，找不到才 fallback 到 HIDL V1_0；HIDL 也找不到就 `Error getting bootctrl v1.0 module`。
+  - 結論：A15 能開機的原因在目前的樹中找不到。可能的原因：A15 的 boot HAL 來自原廠 vendor 映像（未列入 proprietary-files），或 A15 的 vold/加密路徑不同。需要 A15 的 vendor 映像或 out 目錄才能確認。
+- 測試：`fastboot boot` 之 A15 4.4 boot.img（`lineage-22.2-20261024-UNOFFICIAL-poplar.zip`，kernel `4.4.302-perf+`）已執行，確認 kernel 版本。
+- 測試 `android.hardware.boot-service.qti`：重新編譯 `make bacon -j15`（前次編譯被中斷），log：`.tmp/build_bootctrl2.log`。完成後計畫：`fastboot -w` 後刷 boot / vendor / system，確認 vold 不再報 `Error getting bootctrl`，能否開機。
+- A15 4.4 boot 臨時開機（`fastboot boot`）：`BOOT OK`，但 15 分鐘內 adb 沒有出現 device（`NO_ADB_DEVICE_TIMEOUT`）。尚未確認是否開機到系統。
+- 刷入 boot-service + LTO/ThinLTO/CFI 版本後無法開機（`fastboot -w` 後刷 boot/vendor/system，`F:\PL\Android\uart_20261111_182341.txt`）：
+  - 失敗點：`Decompressing kernel image start: 8268 ms` → `Error in decompression: Output buffer full` → `Decompressing kernel image failed!!!` → `Failed to boot Linux`，接著重置（重複多次）。
+  - 原因：boot 映像 `Total Image Read size : 24,793,088 B`，比先前能開機的 ThinLTO boot（約 24,060 KB）更大，超過 bootloader 解壓緩衝區。
+  - 注意：先前 ThinLTO（無 CFI）映像能進入核心，所以 CFI 與 FCM 7 相關的新增（CFI 相關的程式碼）是增加大小的主因（推論）。
+  - 待決定：(a) 縮小核心（移除不需要的功能，才能保留 CFI）；(b) 放棄 CFI（會讓 FCM 7 的 `CFI_CLANG` 再度不符）。
+- 縮小核心的評估（未刷機）：
+  - 現況：`arch/arm64/boot/Image.gz-dtb` = 23,267,220 B（失敗版本）。先前能進入核心的 ThinLTO 版本（無 LTO/CFI）boot 較小，目標需減少約 0.9 MB 壓縮後大小（推論，需實際量測）。
+  - 核心符號：vmlinux 共 443,482 個符號，其中 local 符號 367,855 個（名稱合計約 7.86 MB 原始大小）。`CONFIG_KALLSYMS_ALL=y` 會把 local 符號放進 kallsyms。
+  - 候選（非 FCM 7 必要）：
+    1. `CONFIG_KALLSYMS_ALL=n`：預估壓縮後可省 1–2 MB（推論）。代價：oops / 堆疊追蹤少了 local 符號，除錯較難。
+    2. `CONFIG_PSTORE_DEFLATE_COMPRESS`、`CONFIG_QCOM_RTB` / `QCOM_DCC`：除錯用途，各自應該很小（推論）。
+    3. 未使用的 netfilter / IPv6 tunnel 模組：每項小，合計約 100 KB 量級（推論）。
+  - 不能動：`FCM 7` 必要的 58 個（含 `BPF_SYSCALL`、基本 netfilter 相關等）。
+  - 建議量測：只改 `KALLSYMS_ALL=n` 做 kernel-only 編譯（約 10 分鐘），看 `Image.gz-dtb` 大小；若不足再加 2、3。
+- 測試 `CONFIG_KALLSYMS_ALL=n`（kernel-only，`.tmp/kout_kall`）：`Image.gz-dtb` = 20,885,320 B，基準 23,267,220 B，少 2,381,900 B（約 2.38 MB）。
+  - 要比較的門檻：先前能進入核心的版本約 22.4 MB（推論），此版本已低於門檻。
+  - 代價：local 符號不在 kallsyms，oops / 堆疊追蹤的函式名會較少。未刷機測試。
+- KALLSYMS_ALL=n 刷入後 UART（`F:\PL\Android\uart_20261111_182341.txt`）：
+  - 解壓成功（`Decompressing kernel image done`），不再有 `Output buffer full`。
+  - 但仍然 `Dtb header can get corrupted due to runtime kernel size` → `Failed to boot Linux`，重置。
+  - Image header `image_size` = 0x342b000（54,702,080 B），與先前 LTO 版本相同，遠大於能開機的 0x3042000（50,601,984 B）與 0x302b000（50,507,776 B）。
+  - 判斷：bootloader 的 DTB 檢查依 `image_size`（runtime size）而非壓縮大小。`KALLSYMS_ALL=n` 只減少壓縮後大小，沒有減少 `image_size`。這個 `image_size` 主要來自 LTO / CFI 的程式碼量（推論）。
+  - 待決定：需要縮小未壓縮的 Image 大小（`image_size` 需回到約 0x3042000 以下），不能只靠 KALLSYMS_ALL。
+- 評估未壓縮 `image_size` 超標（目標 ≤ 0x3042000，約減少 4.1 MB）：
+  - 目前 0x342b000 與能開機的 RELR 版本 0x3042000 相差 0x3e9000 = 4,108,288 B。
+  - 與 ThinLTO 測試版本（0x302b000，實際上沒有 LTO/CFI）相差 0x400000 = 4 MB 整：LTO + CFI 是主要增量（推論）。
+  - `KALLSYMS_ALL=n` 不改變 `image_size`（0x342b000 不變），只減少壓縮後大小。
+  - 可行方向：
+    1. 只量測 `LTO_CLANG=y` 而 `CFI_CLANG=n`（kernel-only，約 10 分鐘），確認增量來源。
+    2. 若 CFI 是主因：放棄 CFI（FCM 7 的 `CFI_CLANG` 會不符，VINTF 失敗）。
+    3. 若要保留 CFI：需從其他地方減少約 4.1 MB，非 FCM 必要的候選（netfilter、IPv6 tunnel、tracing、debug、PSTORE）每項多為數十 KB 到數百 KB，合計不一定足夠，需實際量測。
+- 方向 1 量測（kernel-only，`.tmp/kout_nocfi`）：LTO=y、CFI=n：`image_size` = 0x2e2d000（48,418,816 B）。
+  - CFI 增加：0x342b000 − 0x2e2d000 = 0x5fe000 = 6,287,360 B（約 6.3 MB）。
+  - 不含 CFI 時低於能開機的 0x3042000（50,601,984 B）約 2.2 MB，可通過 DTB 檢查（推論，需實機驗證）。
+  - 結論：CFI 是主要增量；LTO 本身可以保留。
+  - 待決定：(a) 放棄 CFI（LTO 保留，VINTF 的 `CFI_CLANG` 仍會不符，需要 target-level 或檢查策略調整）；(b) 保留 CFI，需要從其他地方減少約 4.1 MB（如前評估的候選功能）。
+- 找其他方式縮小 / 繞過 `image_size` 限制：
+  - 已排除：`CONFIG_CC_OPTIMIZE_FOR_SIZE=y`（-Os）已經啟用，沒有額外空間；`KALLSYMS_ALL=n` 不改變 `image_size`。
+  - 內建驅動大小估計（`kout_nocfi` 的 `vmlinux`，依符號名稱前綴加總，為下限）：qcacld WLAN 約 2.42 MB、IPA 約 1.74 MB、drm/mdss 約 1.09 MB、audio 約 0.86 MB、camera 約 0.41 MB、netfilter/ip 約 0.11 MB。
+  - 可行方向：
+    1. 放棄 CFI + `PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false`（最小改動；`image_size` 0x2e2d000 可通過）。
+    2. 保留 CFI，將大型內建驅動改為模組（`QCA_CLD_WLAN` 約 2.4 MB+、IPA、audio 等，加上開啟 CFI 後實際更大）。需要在 vendor 放 `.ko`、init 載入與 SELinux，工作量大。
+    3. 不重編核心，以 `fastboot boot` 重新打包 boot 的位址參數（`kernel_offset`、`ramdisk_offset`、`tags_offset`）實驗 DTB 檢查，機制未確認。
+- 方向 3（boot 位址參數實驗，未刷機）：以目前 out 的 boot（LTO+CFI+`KALLSYMS_ALL=n`，核心壓縮 22,552,031 B）重新打包三個變體，放在 `.tmp/layout/`：
+  - `v1_both.img`：`ramdisk_offset=0x04000000`、`tags_offset=0x03f00000`
+  - `v2_ramdisk.img`：`ramdisk_offset=0x04000000`、`tags_offset=0x00000100`
+  - `v3_tags.img`：`ramdisk_offset=0x01000000`、`tags_offset=0x03f00000`
+  - 測試方式：`fastboot boot`（不寫入），看 UART 是否仍出現 `Dtb header can get corrupted due to runtime kernel size`。需要裝置在 fastboot。
+

@@ -1,0 +1,20 @@
+[submodule "Camera/camera"]
+	path = Camera/camera
+	url = https://github.com/h0353914/android_vendor_sony_camera
+[submodule "Camera/App_smali/SemcCameraUI-xxhdpi"]
+	path = Camera/App_smali/SemcCameraUI-xxhdpi
+	url = https://github.com/h0353914/SemcCameraUI-xxhdpi-release
+	branch = smali-2.2.2.A.0.15-a9
+[submodule "Camera/App_smali/CameraPanorama"]
+	path = Camera/App_smali/CameraPanorama
+	url = https://github.com/h0353914/CameraPanorama-release
+	branch = smali-2.3.1.B.0.6-a9
+[submodule "Camera/App_smali/app-scan3d"]
+	path = Camera/App_smali/app-scan3d
+	url = https://github.com/h0353914/app-scan3d
+[submodule "Camera/ghidra/ghidra-mcp"]
+	path = Camera/ghidra/ghidra-mcp
+	url = https://github.com/bethington/ghidra-mcp
+[submodule "ROM/lineageos-poplar-releases"]
+	path = ROM/lineageos-poplar-releases
+	url = https://github.com/h0353914-yoshino/lineageos-poplar-releases

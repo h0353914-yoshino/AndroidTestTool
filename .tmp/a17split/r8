@@ -1,0 +1,15 @@
+## 已解決
+
+### 2026-11-17
+
+- AIDL 通用 light HAL（`android.hardware.light-service.lineage`）：已在 `yoshino.mk`，裝置上存在 `/vendor/bin/hw/android.hardware.light-service.lineage`。
+- Sony light@1.0 HAL（`vendor.semc.hardware.light@1.0` / `IExtLight`）移除：模組、PRODUCT_PACKAGES、manifest、framework compatibility matrix 宣告、提取條目與 blob 檔案（提交 `c8240952`；`vendor/sony/yoshino-common` 的模組與檔案待與 vendor 一起提交）。刷入後 logcat 無 `CANNOT LINK`。
+- `libcameralight` 的 ELF 檢查：`proprietary-files.txt` 加 `;DISABLE_CHECKELF`（提交 `c8240952`），產生 `check_elf_files: false`；手加的 `allow_undefined_symbols: true` 已移除。`DT_NEEDED` 不含 light 函式庫；`IExtLight::getService` 的 JUMP_SLOT 已由 `binary_regex_replace` 清除，載入不受影響。
+- `camera.msm8998.so` 移除（提交 `45709904`）：監控確認只載入 `camera.qcom.so`；原本的 `android.frameworks.displayservice@1.0` 依賴問題一併消失。
+- secd SIGABRT（stack corruption，HMAC_CTX ABI 不符）：改連 `libcrypto-v33.so`（提交 `d0f7f501`），刷入後 0 tombstone。
+- camera provider `CANNOT LINK … vendor.semc.hardware.light@1.0`：隨 light HAL 移除解決。
+- provider Scudo 崩潰（handle 雙重釋放）：cacao `3dcdd04`，連跑 10 輪驗證（6/6、6/6 通過）。
+- 整包 `m` 成功（`BUILD_EXIT=0`，log：`.tmp/full_build5.log`）。
+- 刷入 vendor（只刷 vendor，`fastboot flash vendor`）後：開機正常，後鏡頭 `test_camera.py -c` 全部通過（`.tmp/flash_test.log`）。
+- 提交歷史整理：`3d09210c` 併入 `25109bb2`，現為 `c8240952`（主旨改為 Drop light HAL and record libcameralight.so sha1）；備份分支 `backup/before-fold-3d09210c` 可在確認後刪除。
+- 除錯用的 `init.debug_logcat.rc` 已不在 repo；product.prop 的 `persist.sys.usb.config=adb` 已移除。

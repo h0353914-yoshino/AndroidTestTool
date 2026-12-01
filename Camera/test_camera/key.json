@@ -1,0 +1,199 @@
+{
+  "STATE_錄影計時": {
+    "rid": "com.sonyericsson.android.camera:id/recording_time"
+  },
+  "ANCHOR_設定選單": {
+    "text": "一般設定"
+  },
+  "STATE_慢動作模式": {
+    "rid": "com.sonyericsson.android.camera:id/hint_text_message"
+  },
+  "STATE_錯誤標題": {
+    "rid": "android:id/alertTitle"
+  },
+  "STATE_錯誤訊息": {
+    "rid": "android:id/message"
+  },
+  "STATE_過熱": {
+    "rid": "com.sonyericsson.android.camera:id/header_text",
+    "text": "裝置的溫度升高中。如果持續升高，應用程式將會自動關閉。"
+  },
+  "STATE_慢動作提示": {
+    "rid": "com.sonyericsson.android.camera:id/hint_text_message"
+  },
+  "B_儲存地點否": {
+    "rid": "com.sonyericsson.android.camera:id/tutorial_no_button"
+  },
+  "B_原型確定": {
+    "rid": "com.sonymobile.anondata:id/bt_ok",
+    "text": "確定"
+  },
+  "B_使用期間允許": {
+    "rid": "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+  },
+  "B_允許檔案存取": {
+    "rid": "com.android.permissioncontroller:id/permission_allow_button"
+  },
+  "B_全部允許": {
+    "rid": "com.android.permissioncontroller:id/permission_allow_always_button"
+  },
+  "B_返回拍照": {
+    "rid": "com.sonyericsson.android.camera:id/mode_button_shortcut",
+    "desc": "上一個"
+  },
+  "B_模式通用": {
+    "rid": "com.sonyericsson.android.camera:id/mode_button_shortcut"
+  },
+  "B_快門通用": {
+    "rid": "com.sonyericsson.android.camera:id/main_button"
+  },
+  "B_拍照鍵": {
+    "rid": "com.sonyericsson.android.camera:id/main_button",
+    "desc": "相機鍵"
+  },
+  "B_錄影鍵": {
+    "rid": "com.sonyericsson.android.camera:id/main_button",
+    "desc": "錄製"
+  },
+  "B_停止錄影": {
+    "rid": "com.sonyericsson.android.camera:id/main_button",
+    "desc": "停止"
+  },
+  "B_960停止錄影": {
+    "rid": "com.sonyericsson.android.camera:id/sub_button",
+    "desc": "停止"
+  },
+  "UI_模式切換滑塊": {
+    "rid": "com.sonyericsson.android.camera:id/application_navigator"
+  },
+  "B_關閉色彩亮度調整": {
+    "rid": "com.sonyericsson.android.camera:id/semi_auto_reset_button"
+  },
+  "B_120套用": {
+    "rid": "com.sonymobile.moviecreator:id/done_button",
+    "desc": "套用"
+  },
+  "B_120取消": {
+    "rid": "android:id/button2",
+    "text": "取消"
+  },
+  "B_設定": {
+    "rid": "com.sonyericsson.android.camera:id/contextual_setting_shortcut",
+    "desc": "目錄"
+  },
+  "S_靜態影像尺寸": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "靜態影像尺寸"
+  },
+  "S_預拍功能": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "預拍功能"
+  },
+  "S_物件追蹤": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "物件追蹤"
+  },
+  "S_自動拍攝": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "自動拍攝"
+  },
+  "S_失真校正": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "失真校正"
+  },
+  "S_影片大小": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "影片大小"
+  },
+  "S_自動拍攝(影片)": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "自動拍攝(影片)"
+  },
+  "S_SteadyShot™": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "SteadyShot™"
+  },
+  "S_檔案格式(4K)": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "檔案格式(4K)"
+  },
+  "S_慢動作": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "慢動作模式"
+  },
+  "O_慢動作_960": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "超級慢動作"
+  },
+  "O_慢動作_960(僅一次)": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "超級慢(僅限一次)"
+  },
+  "O_慢動作_120": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "慢動作"
+  },
+  "B_模式選單": {
+    "rid": "com.sonyericsson.android.camera:id/mode_button_shortcut",
+    "desc": "模式"
+  },
+  "O_模式_慢動作": {
+    "rid": "com.sonyericsson.android.camera:id/selector_app_name_label",
+    "text": "慢動作"
+  },
+  "O_模式_手動": {
+    "rid": "com.sonyericsson.android.camera:id/selector_app_name_label",
+    "text": "手動"
+  },
+  "STATE_手動模式": {
+    "rid": "com.sonyericsson.android.camera:id/tab_container"
+  },
+  "S_觸碰即可調整": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "觸碰即可調整"
+  },
+  "S_測光": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "測光"
+  },
+  "S_儲存地點": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "儲存地點"
+  },
+  "S_觸控拍攝": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "觸控拍攝"
+  },
+  "S_格狀線條": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "格狀線條"
+  },
+  "S_自動相片預覽": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "自動相片預覽"
+  },
+  "S_使用相機鍵連拍": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "使用相機鍵連拍"
+  },
+  "S_設定音量鍵的其他功能": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "設定音量鍵的其他功能"
+  },
+  "S_資料儲存": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "資料儲存"
+  },
+  "S_使用相機鍵啟動": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "使用相機鍵啟動"
+  },
+  "S_說明": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "說明"
+  },
+  "S_重設設定": {
+    "rid": "com.sonyericsson.android.camera:id/text",
+    "text": "重設設定"
+  }
+}
