@@ -440,7 +440,7 @@ getter `ColorIntfGetActiveColorParam(0x95)` 回傳 `!Disable`，但只要 featur
 | `device/sony/yoshino-common`（`lineage-22.2`） | `24d8bf8d` yoshino-common: display: Enable wide color and let the core generate HDR 3D LUTs | `BoardConfigCommon.mk` 加 `TARGET_HAS_WIDE_COLOR_DISPLAY := true`；`system.prop` 移除 `sdm.disable_hdr_lut_gen=1` |
 | `device/sony/poplardcm`（`lineage-22.2_FeliCa`） | `ade3a0a` poplardcm: display: Add a hal_hdr QDCM mode for hardware HDR | `extract-files.py`（hal_hdr fixup）、`proprietary-files.txt`（雜湊）、`vendor.prop`（`vendor.display.disable_hdr_lut_gen=0`） |
 | `vendor/sony/poplardcm`（`lineage-22.2_felica`） | `c01e86f` poplardcm: Add the hal_hdr mode to the QDCM calibration files | `qdcm_calib_data_{6,9}.xml` 各 13 行變動 |
-| `SemcCameraUI`（`main`） | 見 `git log` | `AGENTS_build.md`（第 6 節 `twrp install`）、本文件 |
+| `SemcCameraUI`（`main`） | 見 `git log` | `AGENTS_install.md`（第 1 節 `twrp install`）、本文件 |
 
 kernel、`hardware/qcom-caf/msm8998/display`、`hardware/lineage/livedisplay`、`packages/apps/Nfc` 皆乾淨且與遠端同步。這三個 LineageOS 相關提交都在遠端之前 1 個提交，**尚未 push**。
 

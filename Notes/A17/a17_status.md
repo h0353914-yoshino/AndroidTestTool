@@ -40,9 +40,7 @@
 
 ## 2026-11-17 重開機指令（刷機用）
 
-- 系統（Android 已開機）：`adb reboot bootloader`
-- Recovery 中：`adb reboot fastboot`（`adb reboot bootloader` 會被覆寫成 FOTA 又回到 recovery，不要用）
-- 第一次進 fastboot 約需 20–90 秒，輪詢時要耐心。
+已移至 `AGENTS_install.md`（專案根目錄）第 2.1 節（fastboot 刷機）。
 
 ## 已解決
 

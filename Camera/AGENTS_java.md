@@ -1,6 +1,6 @@
 # AGENTS_java.md
 
-Java 應用層開發規範。適用於 `camera/apps/`（`camera` submodule 內）和所有 APK 相關開發。
+Java 應用層開發規範。適用於 `~/lineageos/vendor/sony/camera/apps/`和所有 APK 相關開發。
 
 ---
 
@@ -12,10 +12,10 @@ Java 應用層開發規範。適用於 `camera/apps/`（`camera` submodule 內�
 
 # 1. 專案結構
 
-Java 應用層位於 `camera/apps/`（`camera` 這個 submodule 內），相關構建與推送腳本位於 `tools_App_java/` 目錄。
+Java 應用層位於 `~/lineageos/vendor/sony/camera/apps/`，相關構建與推送腳本位於 `tools_App_java/` 目錄。
 
 ```
-camera/apps/
+~/lineageos/vendor/sony/camera/apps/
  ├─ SemcCameraUI/
  │   ├─ Android.bp              # Soong 構建文件
  │   ├─ build.gradle.kts        # Gradle 構建文件
@@ -38,7 +38,7 @@ tools_App_java/
 
 # 2. Git 分支說明
 
-`camera/apps/SemcCameraUI` 中的主要分支：
+`~/lineageos/vendor/sony/camera/apps/SemcCameraUI` 中的主要分支：
 
 | 分支名 | 說明 |
 |-------------------------------------------|-------------------------- |

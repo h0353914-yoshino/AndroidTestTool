@@ -1,6 +1,3 @@
-[submodule "Camera/camera"]
-	path = Camera/camera
-	url = https://github.com/h0353914/android_vendor_sony_camera
 [submodule "Camera/App_smali/SemcCameraUI-xxhdpi"]
 	path = Camera/App_smali/SemcCameraUI-xxhdpi
 	url = https://github.com/h0353914/SemcCameraUI-xxhdpi-release
@@ -15,6 +12,6 @@
 [submodule "Camera/ghidra/ghidra-mcp"]
 	path = Camera/ghidra/ghidra-mcp
 	url = https://github.com/bethington/ghidra-mcp
-[submodule "ROM/lineageos-poplar-releases"]
-	path = ROM/lineageos-poplar-releases
-	url = https://github.com/h0353914-yoshino/lineageos-poplar-releases
+[submodule "ROM/lineageos-releases"]
+	path = ROM/lineageos-releases
+	url = https://github.com/h0353914-yoshino/lineageos-releases

@@ -1,5 +1,5 @@
 import re, os
-SRC = "/home/h/tmp/AndroidTestTool/Camera/camera/cacao/libcacao_process_ctrl_gateway/"
+SRC = "/home/h/lineageos/vendor/sony/camera/cacao/libcacao_process_ctrl_gateway/"
 _rt = None
 
 def load():

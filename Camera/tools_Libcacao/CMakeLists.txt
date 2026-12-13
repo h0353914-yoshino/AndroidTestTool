@@ -55,7 +55,7 @@ endif()
 
 set(PRODUCT_OUT "${LINEAGE_ROOT}/out/target/product/${PRODUCT_NAME}")
 set(TOOLS_LIBCACAO_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
-set(LIBCACAO_SRC "${TOOLS_LIBCACAO_DIR}/../camera/cacao")
+set(LIBCACAO_SRC "${LINEAGE_ROOT}/vendor/sony/camera/cacao")
 set(REPO_ROOT "${LIBCACAO_SRC}")  # 相容性：保持與原始 CMakeLists.txt 相同的引用
 
 # ABI 相關路徑
@@ -287,6 +287,9 @@ add_hidl_lib(hw_camera_provider_2_4  "android.hardware.camera.provider@2.4")
 add_hidl_lib(hidl_base_1_0           "android.hidl.base@1.0")
 add_hidl_lib(hidl_manager_1_0        "android.hidl.manager@1.0")
 
+# ── 原版 libcacao_client（refs/，見第 3 節）──────────────
+add_system_lib(libcacao_client)
+
 # ── vendor 預建庫 (prebuilts/lib{64}/) ───────────────────
 add_prebuilt_lib(libcacao_pal "libcacao_pal")
 # 這三個 vendor HIDL 庫改指向本地自行編譯的版本（見檔案末端 somc_*_rb 目標）
@@ -362,111 +365,17 @@ if(ANDROID_ABI STREQUAL "armeabi-v7a")
         OUTPUT_NAME "cacao_process_ctrl_gateway"
     )
 
-    # ══════════════════════════════════════════════════════
-    # 2. libcacao_service（armeabi-v7a 32-bit only）
-    # ══════════════════════════════════════════════════════
-    add_library(libcacao_service SHARED
-        ${REPO_ROOT}/libcacao_service/src/CacaoService.cpp
-    )
-
-    target_compile_options(libcacao_service PRIVATE
-        -Os
-        -fno-function-sections
-        -fno-data-sections
-        -fno-inline-small-functions
-        -fno-inline-functions
-        -fno-slp-vectorize
-        -fno-vectorize
-        -mfpu=vfpv3-d16
-        # 確保模板實例化的 weak symbols 被導出到動態符號表（原版 ABI 相容）
-        -fvisibility=default
-    )
-
-    # CMake 3.10 兼容性：使用 target_link_libraries 傳遞 linker flags 和相依庫
-    target_link_libraries(libcacao_service PRIVATE
-        -Wl,--pack-dyn-relocs=none
-        -Wl,--allow-shlib-undefined
-        libcxx_shared
-        hidl_compat
-        "-Wl,--version-script,${REPO_ROOT}/libcacao_service/libcacao_service.map.txt"
-        hidl_base_1_0
-        
-        hw_camera_common_1_0
-        hw_camera_provider_2_4
-        hw_graphics_alloc_2_0
-        libhidlbase
-        libhidltransport
-        libandroid
-        libutils
-        libui
-        libbinder
-        libcutils
-        log
-        libcacao_client
-        libcacao_process_ctrl_gateway
-        somc_cacao_3_0
-        somc_cacao_3_1
-        somc_provider_1_0
-    )
-
-    set_target_properties(libcacao_service PROPERTIES
-        OUTPUT_NAME "cacao_service"
-    )
-
 endif() # armeabi-v7a only
 
 # ══════════════════════════════════════════════════════════
-# 3. libcacao_client（armeabi-v7a + arm64-v8a）
+# 3. libcacao_client / libcacao_service（不再由本檔建置）
+# 目前的 cacao 原始碼以 stable AIDL（libbinder_ndk，API 29 以上）傳輸，
+# 無法以 android-28 建置；libcacao_client 改連結 refs/ 的 Android 9 原版 .so。
+# 新版本請用 Soong 建置（build_push_libcacao.py）。
 # ══════════════════════════════════════════════════════════
-add_library(libcacao_client SHARED
-    ${REPO_ROOT}/libcacao_client/src/ICacaoService.cpp
-    ${REPO_ROOT}/libcacao_client/src/ICacao.cpp
-    ${REPO_ROOT}/libcacao_client/src/ICacaoClient.cpp
-    ${REPO_ROOT}/libcacao_client/src/ICacaoProcessCallback.cpp
-    ${REPO_ROOT}/libcacao_client/src/Cacao.cpp
-    ${REPO_ROOT}/libcacao_client/src/SharedBuffer_ObjectBase.cpp
-    ${REPO_ROOT}/libcacao_client/src/ImageBuf.cpp
-    ${REPO_ROOT}/libcacao_client/src/ProcessFactory.cpp
-)
-
-target_compile_options(libcacao_client PRIVATE
-    -Os
-    -Wno-unused-parameter
-)
-
-if(ANDROID_ABI STREQUAL "arm64-v8a")
-    set(CACAO_CLIENT_MAP
-        "${REPO_ROOT}/libcacao_client/libcacao_client_arm64.map.txt")
-else()
-    set(CACAO_CLIENT_MAP
-        "${REPO_ROOT}/libcacao_client/libcacao_client_arm.map.txt")
+if(NOT EXISTS "${SYSTEM_LIB}/libcacao_client.so")
+    message(FATAL_ERROR "[libcacao] 找不到原版 ${SYSTEM_LIB}/libcacao_client.so")
 endif()
-
-# CMake 3.10 兼容性：使用 target_link_libraries 傳遞 linker flags 和相依庫
-target_link_libraries(libcacao_client PRIVATE
-    -Wl,--pack-dyn-relocs=none
-    -Wl,--allow-shlib-undefined
-    libcxx_shared
-    hidl_compat
-    "-Wl,--version-script,${CACAO_CLIENT_MAP}"
-    libbinder
-    libcutils
-    libutils
-    log
-    libhardware
-    libhidlbase
-    libandroid
-    hw_graphics_mapper_2_0
-    hw_graphics_alloc_2_0
-    hw_graphics_common_1_0
-    hidl_base_1_0
-    hidl_manager_1_0
-    libcacao_pal
-)
-
-set_target_properties(libcacao_client PROPERTIES
-    OUTPUT_NAME "cacao_client"
-)
 
 # ══════════════════════════════════════════════════════════
 # 4. libimageprocessorjni（armeabi-v7a + arm64-v8a）

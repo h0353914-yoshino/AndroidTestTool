@@ -298,7 +298,7 @@ def main() -> int:
     )
     adb = Adb(serial=args.device)
 
-    libcacao_root = SEMCCAMERA_ROOT / "camera" / "cacao"
+    libcacao_root = LINEAGE_ROOT / "vendor" / "sony" / "camera" / "cacao"
     tools_root = SEMCCAMERA_ROOT / "tools_Libcacao"
     out_root = SEMCCAMERA_ROOT / "out"
     sysroot_path = tools_root / "sysroot"
